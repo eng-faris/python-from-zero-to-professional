@@ -9,6 +9,7 @@ from pathlib import Path
 from ledger.models import Category, Expense
 from ledger.money import InvalidAmountError, format_cents, parse_amount
 from ledger.reports import totals_by_category
+from ledger.sqlite_store import SqliteStore
 from ledger.store import FileStore
 
 
@@ -17,10 +18,10 @@ def build_parser() -> argparse.ArgumentParser:
         prog="ledger", description="A personal expense ledger."
     )
     parser.add_argument(
-        "--file",
+        "--db",
         type=Path,
-        default=Path("expenses.txt"),
-        help="where expenses are stored (default: expenses.txt)",
+        default=Path("ledger.db"),
+        help="the SQLite database file (default: ledger.db)",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -36,12 +37,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("list", help="show every expense")
     commands.add_parser("summary", help="show totals per category")
+
+    import_ = commands.add_parser("import", help="load expenses from a text file")
+    import_.add_argument("source", type=Path, help="a file written by the old format")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    store = FileStore(args.file)
+    store = SqliteStore(args.db)
 
     if args.command == "add":
         try:
@@ -62,4 +66,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for category, cents in ranked:
             print(f"{category:<8} {format_cents(cents):>10}")
         print(f"{'total':<8} {format_cents(sum(totals.values())):>10}")
+    elif args.command == "import":
+        count = store.add_many(FileStore(args.source).all())
+        print(f"imported {count} expenses")
     return 0
