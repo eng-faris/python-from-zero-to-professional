@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ledger.models import Category, Expense
 from ledger.money import InvalidAmountError, format_cents, parse_amount
-from ledger.reports import totals_by_category
+from ledger.reports import to_csv, to_json, totals_by_category
 from ledger.sqlite_store import SqliteStore
 from ledger.store import FileStore
 
@@ -38,6 +38,15 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="show every expense")
     commands.add_parser("summary", help="show totals per category")
 
+    report = commands.add_parser("report", help="export expenses as csv, json, or text")
+    report.add_argument("--format", choices=["csv", "json", "text"], default="text")
+    report.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="write to this file instead of the screen",
+    )
+
     import_ = commands.add_parser("import", help="load expenses from a text file")
     import_.add_argument("source", type=Path, help="a file written by the old format")
     return parser
@@ -66,6 +75,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         for category, cents in ranked:
             print(f"{category:<8} {format_cents(cents):>10}")
         print(f"{'total':<8} {format_cents(sum(totals.values())):>10}")
+    elif args.command == "report":
+        expenses = store.all()
+        if args.format == "csv":
+            text = to_csv(expenses)
+        elif args.format == "json":
+            text = to_json(expenses)
+        else:
+            text = "".join(
+                f"{e.day} {e.category:<8} {format_cents(e.cents):>10}\n"
+                for e in expenses
+            )
+        if args.output is None:
+            print(text, end="")
+        else:
+            args.output.write_text(text, encoding="utf-8")
+            print(f"wrote {args.output}")
     elif args.command == "import":
         count = store.add_many(FileStore(args.source).all())
         print(f"imported {count} expenses")
