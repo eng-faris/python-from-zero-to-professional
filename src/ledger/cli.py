@@ -1,27 +1,31 @@
 """Command-line interface for Ledger."""
 
 import argparse
+import logging
 import sys
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
+from ledger.config import ConfigError, Settings, load_settings
 from ledger.models import Category, Expense
 from ledger.money import InvalidAmountError, format_cents, parse_amount
 from ledger.reports import to_csv, to_json, totals_by_category
 from ledger.sqlite_store import SqliteStore
 from ledger.store import FileStore
 
+logger = logging.getLogger(__name__)
 
-def build_parser() -> argparse.ArgumentParser:
+
+def build_parser(settings: Settings) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ledger", description="A personal expense ledger."
     )
     parser.add_argument(
         "--db",
         type=Path,
-        default=Path("ledger.db"),
-        help="the SQLite database file (default: ledger.db)",
+        default=settings.db_path,
+        help="the SQLite database file (default: from LEDGER_DB, else ledger.db)",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -53,7 +57,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    try:
+        settings = load_settings()
+    except ConfigError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    logging.basicConfig(
+        level=settings.log_level, format="%(levelname)s %(name)s: %(message)s"
+    )
+    args = build_parser(settings).parse_args(argv)
+    logger.info("using database %s", args.db)
     store = SqliteStore(args.db)
 
     if args.command == "add":
@@ -64,6 +77,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         expense = Expense(args.date or date.today(), args.category, cents)
         store.add(expense)
+        logger.info("stored one expense in %s", expense.category)
         print(f"added {expense.day} {expense.category} {format_cents(cents)}")
     elif args.command == "list":
         for expense in store.all():
