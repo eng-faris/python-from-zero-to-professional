@@ -1,2 +1,5 @@
-def main() -> None:
-    print("Hello from ledger!")
+"""Ledger: a personal expense ledger."""
+
+from ledger.cli import main
+
+__all__ = ["main"]
