@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -16,11 +16,13 @@ from ledger.money import format_cents
 from ledger.reports import totals_by_category
 from ledger.sqlite_store import SqliteStore
 
+MAX_CENTS = 100_000_000
+
 
 class ExpenseIn(BaseModel):
     day: date
     category: Category
-    cents: int = Field(ge=0)
+    cents: int = Field(ge=0, le=MAX_CENTS)
 
 
 class ExpenseOut(BaseModel):
@@ -98,7 +100,9 @@ def summary(store: StoreDep) -> dict[str, int]:
 
 @app.get("/report", response_class=HTMLResponse)
 def report(
-    request: Request, store: StoreDep, title: str = "Ledger report"
+    request: Request,
+    store: StoreDep,
+    title: Annotated[str, Query(max_length=80)] = "Ledger report",
 ) -> HTMLResponse:
     expenses = store.all()
     totals = totals_by_category(expenses)
