@@ -2,9 +2,12 @@
 
 import secrets
 from datetime import date
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from ledger.config import Settings, load_settings
@@ -63,6 +66,7 @@ def to_out(expense: Expense) -> ExpenseOut:
 
 
 app = FastAPI(title="Ledger")
+TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 
 @app.get("/health")
@@ -90,3 +94,22 @@ def add_expense(payload: ExpenseIn, store: StoreDep) -> ExpenseOut:
 def summary(store: StoreDep) -> dict[str, int]:
     totals = totals_by_category(store.all())
     return {category.value: cents for category, cents in totals.items()}
+
+
+@app.get("/report", response_class=HTMLResponse)
+def report(
+    request: Request, store: StoreDep, title: str = "Ledger report"
+) -> HTMLResponse:
+    expenses = store.all()
+    totals = totals_by_category(expenses)
+    ranked = sorted(totals.items(), key=lambda item: item[1], reverse=True)
+    context = {
+        "title": title,
+        "count": len(expenses),
+        "rows": [
+            {"category": category.value, "amount": format_cents(cents)}
+            for category, cents in ranked
+        ],
+        "total": format_cents(sum(totals.values())),
+    }
+    return TEMPLATES.TemplateResponse(request, "report.html", context)

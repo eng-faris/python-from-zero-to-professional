@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+</head>
+<body>
+  <h1>{{ title }}</h1>
+  <p>{{ count }} expenses</p>
+  <table>
+    <thead>
+      <tr><th>Category</th><th>Total</th></tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+      <tr><td>{{ row.category }}</td><td>{{ row.amount }}</td></tr>
+    {% else %}
+      <tr><td colspan="2">No expenses yet.</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><th>Total</th><th>{{ total }}</th></tr>
+    </tfoot>
+  </table>
+</body>
+</html>
